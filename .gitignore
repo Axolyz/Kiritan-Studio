@@ -11,3 +11,8 @@ output/
 *.zip
 *.exe
 *.dll
+*.onnx
+*.kit
+recipe.json
+*.f32
+quick/Import-macOS

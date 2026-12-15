@@ -1,0 +1,56 @@
+Kiritan Studio v0.2.0  |  安装和使用
+Windows x64 · macOS Apple Silicon / Intel
+
+导入完成后，output 将包含 530 个 WAV、固定 FCPE 选音索引、音素器、当前平台的参数工具和测试曲。
+电脑上需要装有普通版 OpenUtau，插件按 .NET 10 的 OpenUtau.Core 编译。
+无需 Python、HiFiUTAU、再次读取原始数据库或联网构建。当前目录可直接用于安装。
+只想听原声时，直接在 output 内打开 Singers/Kiritan-CVVC/Takes.html。
+
+一、安装，只需复制两个项目
+
+1. 打开导入生成的 output 目录。先运行一次 OpenUtau，然后完全退出。
+2. 找到当前使用的 OpenUtau 数据目录。
+   macOS  在 Finder 按 Shift + Command + G，粘贴 ~/Library/OpenUtau 并回车。
+   Windows 安装版  在资源管理器地址栏输入 shell:Personal 并回车，打开其中的 OpenUtau 文件夹。
+   Windows 便携版  打开 OpenUtau.exe 所在的文件夹。
+   如果同时有多个版本，请确认使用当前版本对应的目录。在数据目录下找 Singers 和 Plugins，缺少时可新建。
+   目录规则参见 https://github.com/stakira/OpenUtau/blob/master/OpenUtau.Core/Util/PathManager.cs
+3. 如有同名歌手或 DLL，先将旧版整体移出 OpenUtau 数据目录备份。避免新旧文件混用。
+4. 将 output 内 Singers 下的 Kiritan-CVVC 整个文件夹复制到数据目录下的 Singers 里。
+   将 output 内 Plugins 下的 KiritanCVVC.dll 复制到数据目录下的 Plugins 里。
+   完成后应能找到下面两个文件。不要多套一层 Singers 或 Kiritan-CVVC。
+       Singers/Kiritan-CVVC/oto.ini
+       Plugins/KiritanCVVC.dll
+   output 下的 Check.ustx 是试唱工程，留在解压目录即可。
+
+二、第一次试唱
+
+重启 OpenUtau，在文件菜单打开 Check.ustx。确认轨道歌手为 Kiritan-CVVC，
+音素器为 KIRITAN CVVC，渲染器为 WORLDLINE-R。播放后应听到两句「しまうの」。
+第一句自动选音，第二句的「ま」锁定为 CV-05-0156。两句可能非常接近。
+新工程也可以使用同一组合。默认已启用 Standard。
+
+三、换预设或逐音换录音
+
+打开安装后的 Singers/Kiritan-CVVC 文件夹。改 output 里的参数不会作用于已安装的歌手。
+Windows 双击 KiritanSettings.exe，macOS 双击 Settings.command。已按当前平台配置。
+按 3 选预设，方向键选中，Enter 载入草稿，S 应用，重开曲谱。
+Standard 是默认版，CV 只关独立 VC，Basic 适合排查连读修饰。1 调常用参数，2 看全部，4 查看帮助。
+按 T 或打开 Takes.html 试听切片。在歌词里试 ま@2 换第二候选，删除后缀恢复自动选音。
+详见同一目录的 Guide.md 和 Settings.txt。所有使用同一歌手的工程共享 weights.txt。
+两个设备不自动同步。可按 E 导出配置，传到另一端后按 I 导入，检查再按 S。
+
+四、排查和回滚
+
+看不到歌手时检查 oto.ini 的层级。看不到音素器时检查 DLL 所在位置、OpenUtau 版本并彻底重启。
+如果 macOS 复制时丢失可执行权限，在终端中进入已安装的歌手目录后运行
+    chmod +x Settings.command KiritanSettings-macOS
+若系统提示无法验证开发者，请先核对来源。管理器为本地签名、未经 Apple 公证。
+不用管理器也可以正常试唱。Windows 仅完成交叉编译和包检查，尚未在实机验证。
+升级前备份 weights.txt、presets/user、presets/backups 和 presets/exchange。
+卸载时先退出 OpenUtau，移出上面安装的歌手目录和插件 DLL，按需恢复旧版。
+
+生成的 output 含录音，仅供符合源条款的本地研究，请勿分享、上传或对外分发。
+東北きりたん歌唱データベース ©SSS  https://zunko.jp/kiridev/login.php
+原标注 https://github.com/mmorise/kiritan_singing
+MIT 许可仅适用于原创软件与文档，不涵盖录音、选音索引、角色或数据库。

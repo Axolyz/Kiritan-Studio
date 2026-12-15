@@ -3,7 +3,6 @@ import numpy as np
 from analysis import Clip, readlab, analyze
 from audio import HERE, source_files, resample
 from inventory import candidates
-from pitch import measure
 
 
 def load(name):
@@ -11,7 +10,7 @@ def load(name):
         return list(csv.DictReader(f))
 
 
-def prepare(audio, labels, bank, cache=None):
+def prepare(audio, labels, bank, recipe, measure=None, cache=None):
     fixes = {r["boundary_id"]: r["join_s"] for r in load("edits.csv")}
     trims = {r["unit"]: float(r["end_s"]) for r in load("trims.csv")}
     F = {}
@@ -27,6 +26,7 @@ def prepare(audio, labels, bank, cache=None):
                 raise ValueError(f"{lab} 与指定版本不符，请检查 mono_label 和 Git 版本")
             phones = readlab(lab)
             print(f"[{key[:2]}/50] {lab.name}", flush=True)
+        recipe.source(r, x)
         pcm = x.astype(float) / 2**31
         y = measure(pcm) if cache is None else cache[key]
         if (
@@ -36,6 +36,12 @@ def prepare(audio, labels, bank, cache=None):
             or not np.isfinite(y).all()
         ):
             raise ValueError(f"音高缓存格式不正确 {key}")
+        if cache is not None:
+            from fcpe import energy, downsample
+
+            power = energy(downsample(pcm))
+            if not np.array_equal(power.astype(np.float32), y[:, 2]):
+                raise ValueError(f"缓存能量与录音不匹配 {key}")
         F[key] = y
         info = dict(clip=key, startFrame=int(r["start"]), endFrame=int(r["end"]))
         rows, _ = analyze(info, phones, Clip(pcm, y), fixes, trims)

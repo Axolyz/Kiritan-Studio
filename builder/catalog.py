@@ -71,6 +71,7 @@ def build(bank):
             ]
         )
     assert len(takes) == len(u)
+    takes.sort(key=lambda item: (item[1], float(u[item[0]]["midi"])))
     for v, (clip, a, b, pre) in oto.items():
         if v.startswith(("K-", "J-")):
             key = (
@@ -83,6 +84,8 @@ def build(bank):
     (bank / "takes.js").write_text(
         "const catalog="
         + json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-        + ";\n"
+        + ";\n",
+        newline="\n",
+        encoding="utf8",
     )
     print(len(u), len(takes), len(kana))

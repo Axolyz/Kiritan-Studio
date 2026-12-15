@@ -2,25 +2,23 @@
 
 用真实歌声切片构建日语 CVVC 声库。OpenUtau 音素器根据音高、时长和相邻歌词选录音，优先利用原有的连读，再按条件插入 VC。适合研究选音和拼接，也可以逐字指定录音。无需训练模型或安装 HiFiUTAU。
 
-**[下载 v0.1.1 构建工具](https://github.com/Axolyz/Kiritan-Studio/releases/tag/v0.1.1)** · [技术架构、复现与路线](docs/Architecture.md) · [24 项参数与逐音指令](docs/Guide.md)
+**[下载 Quick v0.2.0](https://github.com/Axolyz/Kiritan-Studio/releases/download/v0.2.0/Kiritan-Studio-v0.2.0.zip)** · [SHA256SUMS](https://github.com/Axolyz/Kiritan-Studio/releases/download/v0.2.0/SHA256SUMS) · [技术架构与复现](docs/Architecture.md) · [24 项参数与逐音指令](docs/Guide.md)
 
-> Experimental OpenUtau Japanese CVVC builder. No audio, original labels or trained models included. Obtain the source material independently and follow the database terms.
+> Experimental Japanese CVVC for OpenUtau. Bring your own original WAVs. No Python, LAB files or pitch model required for Quick.
 >
-> 非公式の研究用ツールです。音声と原ラベルは含まれていません。利用規約に従い、各自で入手してください。
+> 非公式の研究用ツールです。音声は含まれていません。利用規約に従い、各自で原音を入手してください。
 
-## 开始之前
+## 用 Quick 安装
 
-- **录音**　请先阅读[官方使用条款并申请数据](https://zunko.jp/kiridev/login.php)。适用对象为 東北きりたん歌唱データベース ©SSS。需要未改动的 50 条单声道 96 kHz、24 bit PCM WAV，按原编号放在同一目录，文件名为 `01.wav` 至 `50.wav`。勿按文件名排序后任意重编号。
-- **标注**　下载 [mmorise/kiritan_singing 指定版本](https://github.com/mmorise/kiritan_singing/archive/260e4c126a2aa2808478e695386cec4c32d2f275.zip)，解压，找到 `mono_label`。程序校验每份 LAB，避免错用另一版边界或行号。
-- **环境**　建议 Python 3.12、普通 OpenUtau（插件针对 .NET 10 编译）和约 2 GB 可用空间，不含原录音。首次运行需要联网安装 NumPy 和 SciPy。Windows x64 已交叉编译，尚未在 Windows 实机验证。macOS 管理器含 Apple Silicon 和 Intel 两种架构，采用本地签名，未公证。
+请先阅读[官方使用条款并申请录音](https://zunko.jp/kiridev/login.php)。准备好普通版 OpenUtau（插件针对 .NET 10 编译）和约 1 GB 可用空间。Quick 内含固定的 FCPE 选音索引，导入时只需自备 WAV，断网也能完成。无需 Python、标注或模型。
 
-## 从 Release 安装
+1. 把 50 个原始 WAV 放在同一个文件夹内。不用改名，保留原始 96 kHz、单声道、24 位 PCM 数据。请勿转码、增减静音或调整增益。
+2. 两个平台共用上方的 `Kiritan-Studio-v0.2.0.zip`。GitHub 自动生成的 Source code 包没有导入程序。Windows 用 `Get-FileHash 文件名.zip`，macOS 用 `shasum -a 256 文件名.zip`，与 SHA256SUMS 核对后完整解压到可写目录。保留同目录的 `Studio.kit`。
+3. Windows x64 双击 **Import.exe**，macOS 双击 **Import.command**，选择直接含有 WAV 的目录。程序读取原音，生成并逐个核验 530 个 WAV，成功后生成 `output`。已有同名目录时会停止，请先备份移走。跨平台使用时在各台电脑分别导入。
+4. 退出 OpenUtau。按包内 [Install.txt](quick/Install.txt) 找到数据目录，将 `output/Singers/Kiritan-CVVC` 整个文件夹放进 `Singers`，把 `output/Plugins/KiritanCVVC.dll` 放进 `Plugins`。升级前将旧歌手与插件整体移出备份，保留 `weights.txt` 和个人预设。
+5. 重启并打开 `output/Check.ustx`，选择 **Kiritan-CVVC**、**KIRITAN CVVC** 和 **WORLDLINE-R**。两句「しまうの」中，第二句的「ま」指定了录音。若提示缺音，先确认歌手与 DLL 同版。卸载时移出歌手目录与插件即可。
 
-1. 两个平台共用 [Kiritan-Studio-v0.1.1.zip](https://github.com/Axolyz/Kiritan-Studio/releases/download/v0.1.1/Kiritan-Studio-v0.1.1.zip)，另下载 SHA256SUMS。Windows 用 `Get-FileHash 文件名.zip`，macOS 用 `shasum -a 256 文件名.zip` 核对摘要。完整解压到可写目录。GitHub 自动生成的 Source code 包缺少二进制，请使用上面的 ZIP。
-2. Windows 双击 `Build.cmd`，macOS 打开 `Build.command`。若解压时丢失可执行权限，在该目录的终端运行 `zsh Build.command`。构建器只复制当前平台的参数管理器。若两台电脑系统不同，请在两端分别解压并构建，切勿跨系统复用 .venv。脚本在当前文件夹创建 .venv。按提示分别粘贴录音目录和 mono_label 目录的完整路径，不需要选择单个文件。请使用未转义的路径。
-3. 程序生成 `output`，已有同名目录会停止。退出 OpenUtau，先把同名旧歌手和插件移到安装目录外备份。把 `output/Singers/Kiritan-CVVC` 整个目录复制到 OpenUtau 的歌手目录，把 `output/Plugins/KiritanCVVC.dll` 复制到插件目录。
-4. 重启 OpenUtau，打开 `output/Check.ustx`，选 **Kiritan-CVVC** 和 **KIRITAN CVVC**，用 **WORLDLINE-R** 试听。两句共八个音符，第二句的「ま」固定录音。若出现 missing，请先核对歌手、插件、索引是否同版。
-5. 升级前备份歌手内的 `weights.txt`、`presets/user`、`presets/exchange` 和 `presets/backups`。卸载时将歌手和 DLL 移出并恢复旧版。构建工具不会改动 OpenUtau 设置或工程。
+macOS 程序包含 Apple Silicon 和 Intel 两种架构，已本地签名，未经 Apple 公证。若脚本丢失执行权限，可在解压目录运行 `zsh Import.command`。Windows 已交叉编译，实机未验证。
 
 ## 怎么调整
 
@@ -28,9 +26,13 @@
 
 只改一个字时，试试把歌词写成 `ま@2`，或在同目录的 `Takes.html` 听原录音并复制歌词。希望一个元音跨多个音符时，在后续格使用 `+`。本工具不会主动把两个相同歌词合并。极端移调、短音挤压和个别录音强弱变化仍需人工判断。
 
+## 从源码研究制作过程
+
+从 v0.2.0 起，Release 只提供 Quick。想研究切点、重测音高或移植到其他语料，请按[架构与复现步骤](docs/Architecture.md)使用源码。完整构建读取原始 WAV、指定版本的 LAB 和 FCPE 模型，生成歌手与导入所需的处理参数。[打包脚本](package.py)从这次构建中提取索引并生成 Quick。[导入器](quick/)只在用户电脑上还原波形。两条路径共用[同一套参考摘要](builder/reference.json)。
+
 ## 授权与来源
 
-原创软件及文档按 [MIT](LICENSE) 授权。第三方组件遵循[各自许可](settings/Notices.txt)。录音、角色、标注、曲谱和生成声库均不在本项目的 MIT 授权范围内。本仓库与原权利方无隶属关系。
+原创软件及文档按 [MIT](LICENSE) 授权。第三方组件遵循[各自许可](settings/Notices.txt)。录音、角色、标注、曲谱、选音索引和生成声库均不在本项目的 MIT 授权范围内。本仓库与原权利方无隶属关系。
 
 请遵守[歌唱数据库条款](https://zunko.jp/kiridev/login.php)和[官方标注说明](https://github.com/mmorise/kiritan_singing)。仅在条款允许的非商业研究与信息分析范围内使用数据库。请勿再分发录音或含音频的生成目录。公开软件或服务如需集成用这些数据制作的模型等，请事先联系权利方并取得批准。
 

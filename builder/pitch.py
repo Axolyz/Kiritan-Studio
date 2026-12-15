@@ -34,43 +34,57 @@ def measure(pcm):
 
 
 def reliable(y):
-    return (
-        (y[:, 0] > 0)
-        & (y[:, 1] >= 0.5)
-        & (y[:, 2] > max(1e-10, np.percentile(y[:, 2], 85) * 0.0064 if len(y) else 0))
-    )
+    """Continuity test for CV and VC, independent of the sustain energy gate."""
+    return (y[:, 0] > 0) & (y[:, 1] >= 0.5) & (y[:, 2] > 1e-10)
 
 
 class Frames:
     def __init__(self, y):
         self.y = y
-        self.times = (np.arange(len(y)) + 0.5) * 0.01
-        self.ok = reliable(y)
+        # Keep sample-clock arithmetic at boundary ties (e.g. 35 ms).
+        self.times = (np.arange(len(y)) * 160 + 80) / 16000
+        self.threshold = (
+            max(1e-10, float(np.percentile(y[:, 2], 85)) * 0.0064) if len(y) else 1e-10
+        )
+        self.voiced = reliable(y) & (y[:, 2] > self.threshold)
 
     def voiced_run(self, a, b):
+        """Split at every sustained 6 dB edge, keeping at least three frames."""
         i, j = np.searchsorted(self.times, [a, b])
-        mask = self.ok[i:j]
-        bounds = np.flatnonzero(np.diff(np.r_[False, mask, False])).reshape(-1, 2) + i
-        segments = []
-        for l, r in bounds:
-            p = self.y[l:r, 2]
-            if len(p) >= 10:
-                m = np.median(np.lib.stride_tricks.sliding_window_view(p, 5), axis=1)
-                dif = np.abs(10 * np.log10(m[5:] / m[:-5]))
-                jumps = np.flatnonzero(dif > 6)
-                groups = np.split(jumps, np.flatnonzero(np.diff(jumps) > 1) + 1)
-                cuts = [l + 5 + g[dif[g].argmax()] for g in groups if len(g)]
-            else:
-                cuts = []
-            segments.extend(zip([l] + cuts, cuts + [r]))
-        if segments:
-            l, r = max(segments, key=lambda t: t[1] - t[0])
-            return dict(start=max(a, l * 0.01), end=min(b, r * 0.01))
+        bounds = (
+            np.flatnonzero(np.diff(np.r_[False, self.voiced[i:j], False])).reshape(
+                -1, 2
+            )
+            + i
+        )
+        best = None
+        for start, stop in bounds:
+            power = self.y[start:stop, 2]
+            cuts = []
+            if len(power) >= 10:
+                m = np.median(
+                    np.lib.stride_tricks.sliding_window_view(power, 5), axis=1
+                )
+                peaks = np.maximum(m[5:], m[:-5])
+                floors = np.minimum(m[5:], m[:-5])
+                cuts = (start + 5 + np.flatnonzero(peaks > floors * 10**0.6)).tolist()
+            for l, r in zip([start] + cuts, cuts + [stop]):
+                if r - l < 3:
+                    continue
+                left = max(a, float(self.times[l]) - 0.005)
+                right = min(b, float(self.times[r - 1]) + 0.005)
+                duration = right - left
+                if best is None or duration > best[0] + 1e-9:
+                    best = (duration, left, right)
+        if best is not None:
+            return dict(start=best[1], end=best[2])
 
     def pitch(self, a, b):
-        i, j = np.searchsorted(self.times, [a, b])
-        hz = self.y[i:j, 0][self.ok[i:j]]
-        if not len(hz):
+        first = self.times.searchsorted(a)
+        end = self.times.searchsorted(b, side="right")
+        y = self.y[first:end]
+        hz = y[(y[:, 0] > 0) & (y[:, 1] >= 0.5), 0]
+        if len(hz) < 3 or 2 * len(hz) < len(y):
             return None, None
         low, mid, high = np.percentile(69 + 12 * np.log2(hz / 440), [10, 50, 90])
         return float(mid), float((high - low) * 100)

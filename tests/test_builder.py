@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "builder"))
-import audio, pitch, inventory
+import audio, pitch, inventory, fcpe
 
 
 class Builder(unittest.TestCase):
@@ -19,10 +19,35 @@ class Builder(unittest.TestCase):
         y[30:, 2] = 0.002
         run = pitch.Frames(y).voiced_run(0, 1)
         self.assertAlmostEqual(run["end"], 1)
-        self.assertGreater(run["start"], 0.25)
-        self.assertLess(run["start"], 0.35)
+        self.assertAlmostEqual(run["start"], 0.32)
         self.assertEqual(inventory.split("k", 0.1, 0.16, 0.2), (0.13, "gap"))
         self.assertEqual(inventory.split("k", 0.1, None, 0.2), (0.1, "single_attack"))
+
+    def test_reliable_and_sustain_are_distinct(self):
+        y = np.tile([440.0, 0.5, 1.0], (10, 1))
+        y[:3, 2] = [1e-10, 0.001, 0.0064]
+        frames = pitch.Frames(y)
+        self.assertEqual(pitch.reliable(y)[:3].tolist(), [False, True, True])
+        self.assertFalse(frames.voiced[:3].any())
+        self.assertIsNone(frames.voiced_run(0.035, 0.055))
+        run = frames.voiced_run(0.035, 0.056)
+        self.assertAlmostEqual(run["start"], 0.035)
+        self.assertAlmostEqual(run["end"], 0.056)
+        self.assertEqual(frames.pitch(0.035, 0.055), (69, 0))
+        self.assertEqual(frames.pitch(0.035, 0.054), (None, None))
+
+    def test_fcpe_shapes_and_edge_bins(self):
+        mel, power = fcpe.features(np.full(2 * 960 + 800, 0.25))
+        self.assertEqual(mel.shape, (2, 128))
+        self.assertTrue(np.isfinite(mel).all())
+        latent = np.zeros((2, 360), dtype=np.float32)
+        latent[0, 0] = latent[1, -1] = 0.75
+        result = fcpe.decode(latent, power)
+        np.testing.assert_allclose(
+            result, [[32.7, 0.75, 0.0625], [1975.5, 0.75, 0.0625]], rtol=1e-6
+        )
+        with self.assertRaises(ValueError):
+            fcpe.decode(latent[:1], power)
 
     def test_pcm(self):
         with tempfile.TemporaryDirectory() as temp:

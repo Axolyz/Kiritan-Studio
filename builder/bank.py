@@ -8,7 +8,7 @@ from scipy.signal import butter, sosfiltfilt
 from prepare import load
 
 
-def build(bank, N, u):
+def build(bank, N, u, recipe):
     units = list(u.values())
     nuclei = N
     lengths = {
@@ -226,6 +226,13 @@ def build(bank, N, u):
     records = prepare_links(U, bank, oto)
     extra = []
     for k, z in records.items():
+        recipe.clips[z["clip"]]["links"].append(
+            dict(
+                start=round(z["offset"] * 44.1),
+                quiet=z["quiet"],
+                gain=10 ** (-z["attenuation"] / 20),
+            )
+        )
         wav, params = oto["F-" + k].split("=")
         for code in ("X", "D", "M"):
             tail = params[1:]
@@ -241,7 +248,6 @@ def build(bank, N, u):
         O[k] = (wav, list(map(float, params)))
     assert len(O) == len(lines)
     extras = []
-    notes = []
 
     def add(k, wav, params):
         off, fix, cut, pre, ov = params
@@ -266,6 +272,7 @@ def build(bank, N, u):
     def air():
         # Only attenuate the low, periodic component before the frication. Leave the hiss intact.
         sos = butter(4, 1850, fs=44100, output="sos")
+        recipe.sos = sos
         for k in list(air_keys(bank, O, u)):
             f, (off, fix, cut, pre, ov) = O[k]
             x = sound(f)
@@ -282,6 +289,9 @@ def build(bank, N, u):
             ) * 0.5
             y -= 0.88 * w * low
             name = "air-" + k + ".wav"
+            recipe.clips[f[:-4]]["air"].append(
+                dict(name=name, first=start, last=end + 882, at=i, limit=limit)
+            )
             wavfile.write(
                 bank / name, 44100, np.clip(np.rint(y), -32768, 32767).astype(np.int16)
             )
@@ -438,23 +448,29 @@ def build(bank, N, u):
             y *= ratio
             mix = 0.5 - 0.5 * np.cos(np.linspace(0, np.pi, width))
             pcm = np.r_[x[:-width], left_tail * (1 - mix) + y[:width] * mix, y[width:]]
-            pcm *= min(1, 31500 / (np.max(abs(pcm)) + 1))
+            scale = min(1, 31500 / (np.max(abs(pcm)) + 1))
+            pcm *= scale
             name = "join-" + key + ".wav"
+            recipe.joins.append(
+                dict(
+                    name=name,
+                    left=f,
+                    right=g,
+                    start=i,
+                    mid=mid,
+                    second=j,
+                    end=end,
+                    width=width,
+                    ratio=ratio,
+                    scale=scale,
+                )
+            )
             anchor = (mid - i + v - j) / 44.1
             wavfile.write(bank / name, 44100, np.int16(np.r_[pcm, np.zeros(882)]))
             add(
                 "J-" + key,
                 name,
                 [0, anchor + 5, -len(pcm) / 44.1, anchor, min(12, 0.35 * anchor)],
-            )
-            notes.append(
-                dict(
-                    key=key,
-                    alias="J-" + key,
-                    first=l["alias"],
-                    second=r["alias"],
-                    pitch_diff=round(abs(float(l["midi"]) - float(r["midi"])), 2),
-                )
             )
         # Preserve the two reviewed post-geminate pyu and one che as manual context takes.
         for id in ("17-0064", "17-0403", "08-0158"):
@@ -508,9 +524,9 @@ def build(bank, N, u):
     variants()
     generated()
     strength = strengths()
-    (bank / "oto.ini").write_text("\n".join(lines + extras) + "\n")
-    (bank / "variants.txt").write_text("\n".join(O) + "\n")
-    with (bank / "units.tsv").open("w") as out:
+    (bank / "oto.ini").write_text("\n".join(lines + extras) + "\n", newline="\n")
+    (bank / "variants.txt").write_text("\n".join(O) + "\n", newline="\n")
+    with (bank / "units.tsv").open("w", newline="\n") as out:
         out.write(
             "\t".join(next(iter(U.values())))
             + "\tsoft_link\ttail_bands\tlead_bands\tstrength\n"
@@ -537,7 +553,7 @@ def build(bank, N, u):
                 )
                 + "\n"
             )
-    print(len(U), "units", len(O), "aliases", len(notes), "joined sounds")
+    print(len(U), "units", len(O), "aliases", len(recipe.joins), "joined sounds")
 
 
 def spectrum(pcm, t, n):

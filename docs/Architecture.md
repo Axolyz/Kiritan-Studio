@@ -1,6 +1,6 @@
 # Kiritan Studio 的技术架构与实验路线
 
-本文记录 v0.1.1 的实现。该版本合并跨平台分发，沿用 v0.1.0 的选音算法。面向希望复现、替换选音策略或把流程移植到其他语料的开发者。[安装](../README.md)和[调参手册](Guide.md)面向实际使用者。原始数据库为 東北きりたん歌唱データベース ©SSS。
+本文记录 v0.2.0 的制作、导入和运行流程。要从原始标注复现声库，请看第 7 节。[安装](../README.md)和[调参手册](Guide.md)面向实际使用者。原始数据库为 東北きりたん歌唱データベース ©SSS。
 
 ## 1　最小工作单元
 
@@ -8,12 +8,18 @@
 
 ```mermaid
 flowchart TD
-    A[本地整曲 PCM 和官方 LAB] --> B[切片与边界分析]
+    A[本地整曲 PCM、官方 LAB 和 FCPE] --> B[切片与边界分析]
     B --> C[可靠发声区间和可伸缩区间]
     C --> D[候选过滤与变体生成]
     D --> E[WAV 和 oto.ini]
     D --> F[units.tsv 和 variants.txt]
     D --> G[离线试听 Takes.html]
+    D --> P[切片参数和固定索引]
+    P --> Q[Quick 导入器]
+    R[用户本地原始 WAV] --> Q
+    Q --> E
+    Q --> F
+    Q --> G
     H[三个内置预设和个人预设] --> I[终端编辑草稿]
     I -->|S 应用| J[歌手目录 weights.txt]
     F --> K[音素器 SetSinger]
@@ -29,7 +35,8 @@ flowchart TD
 | 边界 | 程序及所有权 |
 |---|---|
 | 离线制作 | Python 只读输入，在临时目录生成歌手、检查后整体移入输出目录。失败时可以重新制作 |
-| 在线选音 | C# 读取歌手索引、权重与谱面。返回主音与可选 VC 的别名和时间，不修改工程、音高曲线或原始样本 |
+| Quick 导入 | Go 校验自备 WAV，按制作时记录的参数还原波形，复制已验证的索引。导入一次后即可关闭 |
+| 运行时选音 | C# 读取歌手索引、权重与谱面。返回主音与可选 VC 的别名和时间，不修改工程、音高曲线或原始样本 |
 | 参数和试听 | Go 管理配置，HTML 直接播放本地 WAV。两者都可以关掉，音素器不连接后台服务 |
 | 合成 | OpenUtau 解释 oto、音符曲线与重叠，渲染器执行变调和伸缩。插件不会直接写最终波形 |
 
@@ -48,7 +55,7 @@ flowchart TD
 | oto | offset 为文件内毫秒。其余字段相对 offset，负 cutoff 表示从 offset 到终点的长度取负 |
 | 曲谱 | 音符位置为 tick。经 OpenUtau 的 timeAxis 求经过的毫秒，确定 VC 放置时间后转回相对 tick |
 
-例如 `CV-05-0156` 指向第 05 条原录音的第 156 行元音核。编号反映标注身份，`05-02.wav` 反映播放文件。换版 LAB 插入或删除一行，既有手修和歌词锁定都有可能错位，因此构建时按 SHA-256 核验 LAB，兼容 CRLF。原音频核验格式与长度，无法识别所有等长替换。
+例如 `CV-05-0156` 指向第 05 条原录音的第 156 行元音核。编号反映标注身份，`05-02.wav` 反映播放文件。换版 LAB 插入或删除一行，既有手修和歌词锁定都有可能错位，因此构建时按 SHA-256 核验 LAB，兼容 CRLF。源码构建先查原音频格式和长度，再为各片段记录 SHA-256。Quick 按帧数寻找整曲或原始切片，并比对要使用的 PCM 字节。切片以外的区域不参与哈希。
 
 ## 3　从官方分界到可伸缩元音
 
@@ -56,11 +63,17 @@ flowchart TD
 
 1. **闭塞和爆破**　已有 cl 保留。对元音后的塞音，在原标记前最多 235 ms 内找持续至少 15 ms 的低能量段，要求紧邻爆破，门限同时受局部 P85 − 13 dB 和 −38 dBFS 约束。没有证据的清塞音不强配 VC。单独起音还会检查前一元音的残留，在低谷内移动起点，同时保护爆破。
 2. **连续元音、滑音和闪音**　异元音以原边界附近的短时谱形及电平变化寻找过渡。相同元音保留原边界。候选变化弱、接近低能量断开或侵占过多短元音时回退。8 条手修按右侧音素编号维护，11 个单独裁尾只影响目标录音。替换数据时需要重新听审这些表。
-3. **音高与稳定区间**　[公开前端](../builder/pitch.py)降到 12 kHz，用 40 ms 窗和 10 ms 步长计算归一化自相关。选择达到最强峰 92% 且至少为 0.5 的首个峰并作抛物线插值。周期强度只是可靠性代理，低音、气声、倍频和起音附近会错。静音和不可靠帧切断候选段，相邻 50 ms 窗的功率中位数差超过 6 dB 时再分段，优先取最长段。
+3. **音高与稳定区间**　[FCPE 输入与解码](../builder/fcpe.py)在原始 96 kHz 信号上每六个样本取一个，得到分析用的 16 kHz 信号。使用 1024 点 Hann 窗、160 点步长和 128 个 mel 频带。模型输出 360 个音高格，在最强格左右各四格内按权重求平均音分，以峰值作置信度。每 10 ms 另算线性平均功率。此路径仅用来测量，实际试听的 WAV 单独从原始 PCM 重采样。
 4. **伸缩范围**　相邻元音或容易混入动作的过渡预留约 15 ms，常规边缘留 5 ms，可伸缩区间至少 30 ms。P90−P10 音高跨度和 24 个频带的谱形漂移单独进入轻量惩罚。滑音或颤音本身不会直接截掉可伸缩段。
 5. **过滤**　[inventory.py](../builder/inventory.py)分别生成 CV、独立 V、VC 和收尾记录。缺测、断裂、明显晚起、疑似清化、促音上下文、试听排除等会限制自动入库。VC 另量最后一段可靠有声区间。END 提示不作为第二次元音播放，句尾使用同录音的延长别名。
 
-初期实验用了 FCPE。公开版无需模型，也不携带原始特征。可用 `--features my.npz` 传入自行生成的特征，每个键为不含后缀的切片名，值为 N × 3 数值矩阵，依次是 Hz、置信度和线性平均功率，10 ms 一帧。可靠帧要求 Hz 为正、置信度至少 0.5、功率高于 max(1e-10, P85 × 0.0064)。换前端后需重新检查阈值和边界。即使使用同一音高缓存，包络算法和可选尾音提示的差异仍可能改变选音。
+[帧筛选](../builder/pitch.py)有三个用途，复现时要分别处理。
+
+- 判断有声连续性时要求频率为正、置信度至少 0.5、功率大于 1e-10。这样保留一些较弱的过渡。
+- 寻找可拉伸段时，功率还要高于整个切片的 P85 × 0.0064。按帧中心落在左闭右开区间内取帧。相邻两个 50 ms 窗的中位功率相差超过 6 dB 时，每个满足条件的边界都切开，避免把相邻多个跳变合并后保留部分过渡。每段至少三帧，裁到指定范围后取最长段。
+- 估计音高时两端都包含，频率为正、置信度至少 0.5 的帧须满三帧且占一半以上。取 MIDI 音高的中位数，并以 P90−P10 描述起伏。
+
+v0.1.1 的默认测量使用自相关。v0.2.0 的完整构建和 Quick 共用 FCPE 参考结果。此前即使给两次构建提供相同的音高缓存，混用连续性与可拉伸段的门限、合并相邻跳变也会改变可用时长，进而改变候选和别名。复现测试把波形、选音表和变体分开比对，方便定位这类差异。
 
 ## 4　声库生成与文件契约
 
@@ -138,19 +151,48 @@ Standard 沿用早期 Extreme 的取值。CV 只把 vc_intensity 设为 0，仍�
 
 ## 7　构建、验证与复现边界
 
-以仓库根目录为起点。请先按 README 取得输入。Release 内已编译好 DLL 和管理器。从源码构建时，OU 指向包含 OpenUtau.Core.dll 的目录，插件项目只引用该程序集，不打包 OpenUtau。需要 .NET 10 SDK、Go 1.24 以上及 Python 3.12。以下示例使用 macOS，其他平台请替换路径和启动命令。
+### 使用现成索引
+
+[Quick](../quick/main.go) 读取同目录下的 `Studio.kit`。导入器内置该文件的 SHA-256，下载后另用 Release 提供的 SHA256SUMS 检查外层 ZIP。导入器先校验资源与自备音频，再按[波形处理代码](../quick/audio.go)进行多相重采样、连读起点衰减、气声处理和拼合。每个 WAV 都要通过参考哈希，全部成功才把临时目录改名为 `output`。可用命令行指定输入目录和一个尚不存在的输出路径，例如在解压目录运行 `./Import.command "/path/to/wav" "/path/to/result"`。
+
+### 从原始材料构建
+
+在源码仓库根目录操作。请按 [README](../README.md) 自备录音。Python 构建器按原编号读取 `01.wav` 至 `50.wav`，也接受按 clips.csv 精确截取并命名的 244 个原始片段。另需以下两项。
+
+- 下载[指定提交的原始标注](https://github.com/mmorise/kiritan_singing/archive/260e4c126a2aa2808478e695386cec4c32d2f275.zip)，解压找到 `mono_label`。
+- 自行取得 [HiFiShifter 使用的 FCPE ONNX 导出](https://raw.githubusercontent.com/ARounder-183/HiFiShifter/6432687173ae343ef0f2f824695650e877739ee0/backend/src-tauri/resources/models/fcpe/fcpe.onnx)。构建器检查文件 SHA-256 为 `013b507acd406de122b61ee497300ac6be082511101bc2136b886e48d9737e5d`。模型及原始标注不随本项目分发。
+
+以下为 macOS 示例，参考环境使用 Python 3.12.14、[锁定版本的依赖](../requirements.txt)、.NET 10 SDK、Go 1.27.5 和 Apple 命令行工具。只研究声库数据可跳过 DLL 和参数管理器的编译。打包 Quick 前须编译两者。`OU` 指向包含 OpenUtau.Core.dll 的目录。
 
 ```sh
-python3 -m venv .venv
+python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -X utf8 -m unittest discover -s tests
 dotnet build src -c Release -p:OU="/Applications/OpenUtau.app/Contents/MacOS" -p:DebugType=None -p:DebugSymbols=false
 (cd settings && zsh build.sh)
-.venv/bin/python -X utf8 builder/build.py --audio "/path/to/wav" --labels "/path/to/mono_label"
-.venv/bin/python -X utf8 package.py
+(cd quick && go test ./... && go vet ./...)
+.venv/bin/python -X utf8 builder/build.py --audio "/path/to/wav" --labels "/path/to/mono_label" --fcpe "/path/to/fcpe.onnx" --out output
+.venv/bin/python -X utf8 builder/check_reference.py output/Singers/Kiritan-CVVC
+.venv/bin/python -X utf8 package.py --build output
+KIRITAN_BUILD=output KIRITAN_AUDIO="/path/to/wav" .venv/bin/python -X utf8 -m unittest discover -s tests
 ```
 
-在 Windows PowerShell 下单独编译管理器可在 settings 目录执行 `go test ./...` 和 `go build -trimpath -o bin/KiritanSettings.exe .`。macOS 的 build.sh 同时交叉编译 Windows x64，使用 lipo 合并 macOS 二进制并本地签名。依赖发生变化后在 settings 内执行 `python notices.py` 并核对 Notices.txt。package.py 按明确的文件列表写入一个跨平台 ZIP，并在 dist/v0.1.1 生成 SHA256SUMS。构建歌手时根据 Python 的 sys.platform 选择 Windows x64 或 macOS 管理器。请勿对整个工作目录打包。
+已有本地 FCPE 缓存时可把 `--fcpe ...` 换为 `--features my.npz`。键是切片名去掉扩展名，值为每 10 ms 一行的 float32 矩阵，三列依次为 Hz、置信度和线性平均功率。载入时核对帧数、有限值和从 PCM 重算的功率。功率一致只能检查录音对应关系，最终仍要检查索引。需要对照自相关测量时显式传入 `--autocorrelation`，该结果不能打包为本版 Quick。
+
+### 从同一份构建生成 Quick
+
+1. [制作脚本](../builder/build.py)写入歌手时，[记录器](../builder/recipe.py)同步保存输入片段摘要、滤波系数、切点、增益、拼合参数和每个 WAV 的 SHA-256 到 `output/recipe.json`。它不保存采样值。
+2. [检查脚本](../builder/check_reference.py)对每个 WAV 计算 SHA-256，再对按文件名排序的摘要表取哈希。另逐项核对 `oto.ini`、`units.tsv`、`variants.txt` 和 `takes.js`。常量见 [reference.json](../builder/reference.json)。可对导入后的歌手目录执行同一检查。
+3. [打包脚本](../package.py)排除标记推理来源的 method 字段，核对其余处理参数的规范化 JSON 摘要。只从清单读取索引、工具、预设、试唱工程和说明，写入 `Studio.kit`，再编译导入器。macOS 依赖 lipo 合并两种架构并本地签名，Windows x64 交叉编译。产物为 `dist/v0.2.0/Kiritan-Studio-v0.2.0.zip` 与 `SHA256SUMS`。含 WAV 的 output 不上传。
+4. 最后一条命令启用本地集成测试，重新生成 kit 与 ZIP 内的版本比较，再解压运行导入器，核验实际生成的歌手。未设置两个环境变量时跳过这个测试。调整算法后若摘要改变，先定位差异并听审，再决定是否建立新版基准。
+
+Windows PowerShell 下单独编译管理器可在 settings 目录执行 `go test ./...` 和 `go build -trimpath -o bin/KiritanSettings.exe .`。管理器依赖发生变化后在 settings 内执行 `python notices.py` 并核对 Notices.txt。
+
+### v0.2.0 验证范围
+
+- 本次发版用已保存的 FCPE 测量结果完整构建两次。530 个 WAV、17,031 条候选、70,102 个别名及试听目录均与实验基准一致。Quick 复用这份索引，用户端不运行 FCPE。
+- 在同一台 Mac 上用 ONNX Runtime 的 CPU 默认线程设置重测 01-01、18-02、10-06、21-04、30-02 五段，音高、置信度和功率均与缓存逐帧一致。更改线程数时观察到数值差异。尚未验证全库重新推理或更换 CPU 后逐字节相同。发布检查会报告差异并阻止打包。
+- 在 macOS 上解压 ZIP 后用命令行分别导入 244 个原始片段和按原曲坐标回填、其余区域补零的 50 个 WAV。两次导入均通过参考检查。OpenUtau 核心用 WORLDLINE-R 渲染了 Check 的两句。另一个 793 音符工程的 845 个音素没有报错，别名和时间均与既有参考一致。尚未验证官方原包容器、图形选目录流程及 Windows 实机。
 
 **v0.1.0 验证记录**
 
@@ -166,7 +208,7 @@ dotnet build src -c Release -p:OU="/Applications/OpenUtau.app/Contents/MacOS" -p
 
 建议按以下顺序继续验证，均为计划。
 
-1. **先校准公开前端**。使用同一份标注与固定选音版本，按读音和音区分层抽查八度错判、气声、短促清化。记录稳定段偏移、首选来源变化和缺音，重点听变化最明显的组。优先补 Windows 实机及官方原包读入验证。
+1. **验证不同环境下的测量结果**。使用同一份标注与固定选音版本，按读音和音区分层抽查八度错判、气声、短促清化。记录稳定段偏移、首选来源变化和缺音，重点听变化最明显的组。优先补 Windows 实机及官方原包读入验证。
 2. **区分切法和选材**。测试「きっと」时固定同一录音对比独立与连读起点，测爆破前 10 ms 的残余电平并检查爆破是否仍完整。测试「いい」先数发音组，用延音与重咬对照。测试「しまうの」时单换「ま」，检查源包络是否已先弱后强。避免因一处自然动态而全库压缩响度。
 3. **控制变量做盲听**。按原曲分开发集与新的留出集，记录种子、权重、实际命中位置及原声编号。分别比较固定录音换切法和自动重选，平衡 A/B 顺序，在不影响句内动态的前提下统一对照增益。优先记录持续影响可懂度的错误，允许无差异和两边都有问题。
 4. **移植新语料**。重做 clips.csv、LAB 兼容和手修表，移除固定的元音核计数、特殊 K 编号和拼合供体。复审假名映射、清浊音分类、最低可用段以及谱面端的时间预算。输出字段或别名规则变化时同步更新试听页和插件。优先维持普通 OpenUtau 的兼容性，再评估其他渲染器。

@@ -2,7 +2,7 @@
 
 用真实歌声切片构建日语 CVVC 声库。OpenUtau 音素器根据音高、时长和相邻歌词选录音，优先利用原有的连读，再按条件插入 VC。适合研究选音和拼接，也可以逐字指定录音。无需训练模型或安装 HiFiUTAU。
 
-**[下载 v0.1.0 构建工具](https://github.com/Axolyz/Kiritan-Studio/releases/tag/v0.1.0)** · [技术架构、复现与路线](docs/Architecture.md) · [24 项参数与逐音指令](docs/Guide.md)
+**[下载 v0.1.1 构建工具](https://github.com/Axolyz/Kiritan-Studio/releases/tag/v0.1.1)** · [技术架构、复现与路线](docs/Architecture.md) · [24 项参数与逐音指令](docs/Guide.md)
 
 > Experimental OpenUtau Japanese CVVC builder. No audio, original labels or trained models included. Obtain the source material independently and follow the database terms.
 >
@@ -16,8 +16,8 @@
 
 ## 从 Release 安装
 
-1. 下载对应平台的 ZIP 和 SHA256SUMS。Windows 用 `Get-FileHash 文件名.zip`，macOS 用 `shasum -a 256 文件名.zip` 核对摘要。完整解压到可写目录。GitHub 自动生成的 Source code 包缺少二进制，请用带平台名的包。
-2. Windows 双击 `Build.cmd`，macOS 打开 `Build.command`。若解压时丢失可执行权限，在该目录的终端运行 `zsh Build.command`。脚本在当前文件夹创建 .venv。按提示分别粘贴录音目录和 mono_label 目录的完整路径，不需要选择单个文件。请使用未转义的路径。
+1. 两个平台共用 [Kiritan-Studio-v0.1.1.zip](https://github.com/Axolyz/Kiritan-Studio/releases/download/v0.1.1/Kiritan-Studio-v0.1.1.zip)，另下载 SHA256SUMS。Windows 用 `Get-FileHash 文件名.zip`，macOS 用 `shasum -a 256 文件名.zip` 核对摘要。完整解压到可写目录。GitHub 自动生成的 Source code 包缺少二进制，请使用上面的 ZIP。
+2. Windows 双击 `Build.cmd`，macOS 打开 `Build.command`。若解压时丢失可执行权限，在该目录的终端运行 `zsh Build.command`。构建器只复制当前平台的参数管理器。若两台电脑系统不同，请在两端分别解压并构建，切勿跨系统复用 .venv。脚本在当前文件夹创建 .venv。按提示分别粘贴录音目录和 mono_label 目录的完整路径，不需要选择单个文件。请使用未转义的路径。
 3. 程序生成 `output`，已有同名目录会停止。退出 OpenUtau，先把同名旧歌手和插件移到安装目录外备份。把 `output/Singers/Kiritan-CVVC` 整个目录复制到 OpenUtau 的歌手目录，把 `output/Plugins/KiritanCVVC.dll` 复制到插件目录。
 4. 重启 OpenUtau，打开 `output/Check.ustx`，选 **Kiritan-CVVC** 和 **KIRITAN CVVC**，用 **WORLDLINE-R** 试听。两句共八个音符，第二句的「ま」固定录音。若出现 missing，请先核对歌手、插件、索引是否同版。
 5. 升级前备份歌手内的 `weights.txt`、`presets/user`、`presets/exchange` 和 `presets/backups`。卸载时将歌手和 DLL 移出并恢复旧版。构建工具不会改动 OpenUtau 设置或工程。

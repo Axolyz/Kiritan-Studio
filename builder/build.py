@@ -1,6 +1,6 @@
 """Build in a staging folder, leaving an existing singer untouched."""
 
-import argparse, shutil, tempfile
+import argparse, shutil, sys, tempfile
 from pathlib import Path
 from audio import HERE
 import catalog, verify
@@ -12,6 +12,18 @@ def ask(label):
     return (
         Path(input(label + " > ").strip().strip('"').strip("'")).expanduser().resolve()
     )
+
+
+def install_settings(singer, platform):
+    name = {"win32": "KiritanSettings.exe", "darwin": "KiritanSettings-macOS"}.get(platform)
+    if not name or not (ROOT / "settings/bin" / name).is_file():
+        print("没有适用于当前平台的管理器，可手动编辑 weights.txt。")
+        return
+    shutil.copy2(ROOT / "settings/bin" / name, singer)
+    if platform == "darwin":
+        shutil.copy2(HERE / "Settings.command", singer)
+        for f in [name, "Settings.command"]:
+            (singer / f).chmod(0o755)
 
 
 def main():
@@ -74,14 +86,7 @@ def main():
             shutil.copy2(dll, stage / "Plugins")
         else:
             print("未发现 DLL，仅生成歌手。请按开发文档编译音素器。")
-        for name in ("KiritanSettings.exe", "KiritanSettings-macOS"):
-            path = ROOT / "settings/bin" / name
-            if path.exists():
-                shutil.copy2(path, singer)
-                if name.endswith("macOS"):
-                    shutil.copy2(HERE / "Settings.command", singer)
-                    for f in [name, "Settings.command"]:
-                        (singer / f).chmod(0o755)
+        install_settings(singer, sys.platform)
         stage.rename(out)
     print(f"完成 · {out}。请按 README 安装，含录音的生成目录仅供本机研究。")
 

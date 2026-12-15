@@ -1,6 +1,6 @@
 # Kiritan Studio 的技术架构与实验路线
 
-本文记录 v0.1.0 的实现。面向希望复现、替换选音策略或把流程移植到其他语料的开发者。[安装](../README.md)和[调参手册](Guide.md)面向实际使用者。原始数据库为 東北きりたん歌唱データベース ©SSS。
+本文记录 v0.1.1 的实现。该版本合并跨平台分发，沿用 v0.1.0 的选音算法。面向希望复现、替换选音策略或把流程移植到其他语料的开发者。[安装](../README.md)和[调参手册](Guide.md)面向实际使用者。原始数据库为 東北きりたん歌唱データベース ©SSS。
 
 ## 1　最小工作单元
 
@@ -150,7 +150,7 @@ dotnet build src -c Release -p:OU="/Applications/OpenUtau.app/Contents/MacOS" -p
 .venv/bin/python -X utf8 package.py
 ```
 
-在 Windows PowerShell 下单独编译管理器可在 settings 目录执行 `go test ./...` 和 `go build -trimpath -o bin/KiritanSettings.exe .`。macOS 的 build.sh 同时交叉编译 Windows x64，使用 lipo 合并 macOS 二进制并本地签名。依赖发生变化后在 settings 内执行 `python notices.py` 并核对 Notices.txt。package.py 按明确的文件列表写入两个 ZIP，并生成 SHA256SUMS。请勿对整个工作目录打包。
+在 Windows PowerShell 下单独编译管理器可在 settings 目录执行 `go test ./...` 和 `go build -trimpath -o bin/KiritanSettings.exe .`。macOS 的 build.sh 同时交叉编译 Windows x64，使用 lipo 合并 macOS 二进制并本地签名。依赖发生变化后在 settings 内执行 `python notices.py` 并核对 Notices.txt。package.py 按明确的文件列表写入一个跨平台 ZIP，并在 dist/v0.1.1 生成 SHA256SUMS。构建歌手时根据 Python 的 sys.platform 选择 Windows x64 或 macOS 管理器。请勿对整个工作目录打包。
 
 **v0.1.0 验证记录**
 

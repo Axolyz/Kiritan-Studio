@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-Hans"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kiritan Studio · 逐音选录音</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#243831;font:15px/1.55 system-ui}main{max-width:1100px;margin:auto;padding:26px 24px}header,.bar,.tools,.page,.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header,.bar,.page{justify-content:space-between}header{font-size:13px;letter-spacing:.1em;color:#236650}h1{font-size:30px;letter-spacing:-.7px;margin:22px 0 4px}p{margin:4px 0 14px}small,label,.detail,summary{font-size:13px;color:#53665f}label{display:grid;gap:4px}input,button,select{border:1px solid #c5d0c7;border-radius:9px;padding:9px 12px;font:inherit;color:inherit;background:white}button,select,summary{cursor:pointer}button{font-size:14px;font-weight:520}button:hover,button:focus-visible{border-color:#2b735d;background:#e4f1e9}button:disabled{opacity:.4}button.primary,button.playing{color:white;background:#145a48}input,select{font-size:15px;color:#203c32}#q{width:215px}#pitch,#ms{width:102px}.tools{align-items:end;background:#ebece4;padding:16px;border-radius:15px}.bar{margin:20px 0 10px}#msg{color:#22654c;font-size:14px;min-height:22px}.take{display:grid;grid-template-columns:1.3fr 1.1fr .85fr 1.9fr;align-items:center;background:white;padding:15px 18px;gap:10px;border:1px solid #e1e4dc;border-radius:13px;margin-bottom:8px}.take b{font-size:16px}.take.active{border-color:#29735c;box-shadow:0 0 0 1px #29735c}.take small{display:block}.actions{justify-content:end;gap:6px}.actions select{max-width:135px;font-size:13px}.env{display:flex;gap:2px;align-items:end;height:28px}.env i{width:5px;border-radius:2px;background:#619b81}.special{color:#a44d22}details{margin:12px 0}details p{font-size:14px;margin-top:8px}#fallback{width:100%}.page{margin-top:16px}#stop{color:#995025}#qbox{flex:1}#q{width:100%}a{color:#21614b}.note{font-variant-numeric:tabular-nums}.take button{white-space:nowrap}.take.selected{background:#f2fbf4}#compare{font-weight:600}
+@media(max-width:940px){.take{grid-template-columns:1fr 1fr 1fr}.actions{grid-column:1/-1;justify-content:start}}@media(max-width:600px){main{padding:14px}.take{padding:12px;grid-template-columns:1fr 1fr}.take>div:nth-child(3){grid-column:1/-1;display:flex;align-items:center;gap:10px}#qbox{flex-basis:100%}.tools{padding:10px}input,button,select{padding:8px}.actions select{max-width:110px}h1{font-size:25px}}
+</style>
+<main>
+<header><b>KIRITAN　/　STUDIO</b><span id="total"></span></header>
+<h1>给一个字换录音</h1>
+<p>输入歌词或录音编号，试听后复制到 OpenUtau 的歌词格。可直接粘贴 <b>ま@CV-05-0156</b>。</p>
+<form class="tools" id="form">
+<label id="qbox">假名、罗马字或编号<input id="q" value="ま" autocomplete="off" spellcheck="false"></label>
+<label>目标音高<input id="pitch" placeholder="C5 或 72" value="C5"></label>
+<label>时长 · ms<input id="ms" type="number" min="1" placeholder="不限" value="517"></label>
+<label>前元音<select id="prev"><option value="">不限</option><option>a</option><option>i</option><option>u</option><option>e</option><option>o</option><option>N</option></select></label>
+<label>优先考虑<select id="sort"><option value="fit">音高与时长</option><option value="level">响度平稳</option><option value="soft">较轻</option><option value="strong">较有力</option></select></label>
+<button class="primary">查找</button><button type="button" id="reset">清空</button>
+</form>
+<details><summary>试听、动态图和两种锁定方式</summary>
+<p>列表按相近音高和时长筛选，前元音相符的优先。这里不读取工程、实时权重或相邻音，列表顺序不等于 @2 等插件名次。输入完整编号可直接定位。动态图显示主录音元音部分的相对响度，左早右晚，力度是相邻音区内的相对值。</p>
+<p>试听使用实际 oto 切片，没有变调、时长调整或相邻音混合。选「自动切法」时试听基础切片，复制后由音素器按上下文决定切法。选择指定切法后复制会锁定完整别名。每次只复制一个音。用「留作对照」保存当前切片，再点上方「听对照」来回比较。特殊的 J 为拼合音，K 来自促音后，仅适合手动调用。</p></details>
+<div class="bar"><b id="count"></b><div class="actions"><button id="compare" disabled>听对照</button><button id="stop">停止</button></div></div>
+<div id="msg" role="status"></div><input id="fallback" aria-label="待复制歌词" readonly hidden>
+<section id="rows"></section><div class="page"><button id="back">上一页</button><span id="pages"></span><button id="next">下一页</button></div>
+</main>
+<script src="takes.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), input=$('q'), items=catalog.items, kana=catalog.kana, reverse={};
+for(const [k,v] of Object.entries(kana)) reverse[v]??=k;
+const make=(tag,t,css)=>{const el=document.createElement(tag);if(css)el.className=css;if(t!=null)el.textContent=t;return el};
+const choices={L:'自然连读',F:'直接',S:'独立',Q:'短辅音',T:'极短',C:'分类淡化',X:'起音柔化',D:'延长重叠',M:'组合柔化',A:'清理起音',E:'自然尾',B:'长尾'};
+const tones=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+let found=[],page=0,ref=null,current=null,timer=null,query='',variant='',pinned=false;
+const size=12;
+function tone(s){
+ if(!s)return null;
+ if(/^\d+(\.\d+)?$/.test(s))return Number(s);
+ const m=s.toUpperCase().match(/^([A-G])([#B]?)(-?\d+)$/);
+ return m?12*(Number(m[3])+1)+tones.indexOf(m[1])+(m[2]==='#'?1:m[2]==='B'?-1:0):NaN
+}
+function showTone(x){const k=Math.round(x);return tones[k%12]+(Math.floor(k/12)-1)+' · '+x.toFixed(2)}
+function stop(){clearInterval(timer);if(current){current.pause();current=null}document.querySelectorAll('.active,.playing').forEach(el=>el.classList.remove('active','playing'))}
+async function play(v,btn,text){
+ stop();const [,clip,a,b]=v, player=new Audio('./'+clip+'.wav');current=player;
+ btn.classList.add('playing');btn.closest('.take')?.classList.add('active');$('msg').textContent='试听 '+text;
+ const end=()=>{if(current===player)stop()};
+ player.onended=end;player.onerror=()=>{if(current===player){stop();$('msg').textContent='音频未能载入，请确认声库目录与页面在一起。'}};
+ player.onloadedmetadata=async()=>{
+  if(current!==player)return;
+  try{player.currentTime=a/1000;await player.play();if(current!==player){player.pause();return}
+  timer=setInterval(()=>{if(player.currentTime>=b/1000)end()},5)}
+  catch(e){if(current===player){stop();$('msg').textContent='浏览器无法播放这条录音。'}}
+ };
+}
+async function copy(text){
+ const field=$('fallback');field.value=text;field.hidden=true;
+ try{await navigator.clipboard.writeText(text);$('msg').textContent='已复制 '+text+'，粘贴到当前歌词格即可。'}
+ catch(e){field.hidden=false;field.select();$('msg').textContent='歌词已选中，按 ⌘C 或 Ctrl+C 复制。'}
+}
+function show(){
+ stop();$('rows').replaceChildren();$('count').textContent=found.length+' 条候选';$('pages').textContent=found.length?(page+1)+' / '+Math.ceil(found.length/size):'';
+ $('back').disabled=page===0;$('next').disabled=(page+1)*size>=found.length;
+ for(const data of found.slice(page*size,(page+1)*size)){
+  const [id,key,pitch,ms,before,strength,levels,versions]=data,lyric=kana[query]===key?query:reverse[key]||key,special=pitch===null;
+  const card=make('article',null,'take'),name=make('div'),info=make('div'),curve=make('div'),act=make('div',null,'actions');
+  name.append(make('b',lyric+'　'+id),make('small',special?(id.startsWith('J')?'拼合音':'促音后录音'):'前音 '+(before||'无')+'　力度 '+strength.toFixed(2)));
+  info.append(make('b',special?'手动指定':showTone(pitch),'note'),make('small',special?'仅锁定别名':ms+' ms 可用元音'));
+  const env=make('div',null,'env');
+  for(const db of levels){const e=make('i');e.style.height=Math.max(2,28+db*1.05)+'px';env.append(e)}
+  curve.append(env,make('small',special?'':('动态 '+Math.round(-Math.min(...levels))+' dB'+(Math.min(...levels)<=-36?'+':''))));
+  const sel=make('select');sel.setAttribute('aria-label',id+' 切法');
+  if(!special)sel.add(new Option('自动切法','auto'));
+  versions.forEach(([tag],i)=>sel.add(new Option(tag?tag+' '+tag.split('-').map(t=>choices[t]||t).join('·'):'基础切片',String(i))));
+  const base=versions.find(v=>v[0]==='')||versions[0];
+  if(pinned){const i=versions.findIndex(v=>v[0]===variant);if(i>=0)sel.value=String(i)}
+  function selected(){return sel.value==='auto'?base:versions[Number(sel.value)]}
+  function text(){const tag=selected()[0];return lyric+'@'+(sel.value==='auto'?'':'=')+(tag?tag+'-':'')+id}
+  const listen=make('button','▶ 听'),pin=make('button','留作对照'),pick=make('button','复制歌词','primary');
+  listen.onclick=()=>play(selected(),listen,text());pick.onclick=()=>copy(text());sel.onchange=()=>{stop();pick.title=text()};pick.title=text();
+  pin.onclick=()=>{ref=[selected(),text()];$('compare').disabled=false;$('compare').textContent='听对照 · '+id;$('msg').textContent='已保留 '+text()};
+  act.append(listen,sel,pin,pick);card.append(name,info,curve,act);$('rows').append(card);
+ }
+}
+function search(){
+ const raw=input.value.normalize('NFKC').trim().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
+ query=raw.split('@')[0];const key=kana[query]||query;
+ const m=raw.toUpperCase().match(/(?:^|@=?)((?:[A-Z]-)*)(C?V-\d\d-\d{4}|K-\d\d-\d{4}|J-[A-Z]+)$/);
+ variant=m?m[1].slice(0,-1):'';pinned=Boolean(m&&(variant||raw.includes('@=')));
+ const pitch=tone($('pitch').value.trim()),dur=Number($('ms').value),before=$('prev').value,sort=$('sort').value;
+ const err=pitch!==null&&(!Number.isFinite(pitch)||pitch<0||pitch>127);
+ function rank(x){
+  if(x[2]==null)return 1e4;
+  let r=(pitch===null?0:Math.abs(pitch-x[2]))+(dur?1.6*Math.abs(Math.log2(dur/Math.max(1,x[3]))):0)+(before&&x[4]!==before?1.5:0);
+  if(sort==='level')r-=.18*Math.min(...x[6]);if(sort==='soft')r+=x[5]*2;if(sort==='strong')r-=x[5]*2;
+  return r
+ }
+ found=err?[]:items.filter(x=>m?x[0].toUpperCase()===m[2]&&(!pinned||x[7].some(v=>v[0]===variant)):x[1]===key).sort((x,y)=>rank(x)-rank(y));
+ page=0;$('msg').textContent=err?'音高请输入 C5、F#4 等音名或 0–127 的 MIDI 值。':!query?'填入一个读音或录音编号。':found.length?'':'未找到匹配项，请检查读音或编号。';$('fallback').hidden=true;show()
+}
+$('total').textContent=items.length.toLocaleString()+' 条录音与特殊切片';
+$('form').onsubmit=e=>{e.preventDefault();search()};$('compare').onclick=()=>play(ref[0],$('compare'),ref[1]);$('stop').onclick=stop;
+$('reset').onclick=()=>{for(const id of ['q','ms','pitch','prev'])$(id).value='';$('sort').value='fit';ref=null;$('compare').disabled=true;$('compare').textContent='听对照';search();input.focus()};
+$('back').onclick=()=>{page--;show()};$('next').onclick=()=>{page++;show()};
+for(const id of ['prev','sort'])$(id).onchange=search;
+document.addEventListener('keydown',e=>{if(e.key==='Escape')stop()});window.addEventListener('pagehide',stop);search();
+</script></html>

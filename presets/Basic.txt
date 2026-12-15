@@ -1,0 +1,34 @@
+# Studio · 同一声库的所有工程共用。修改后重开曲谱，先把自定义值另存再覆盖预设。
+# 主音选择及自然衔接
+matched_lead = 0       # 相同前元音，0 关闭，1 标准
+air_cleanup = 0        # 0 关闭，1 清理独立摩擦音起头
+short_protection = 0  # 0–100，保护前面的短音。50 起允许极短版
+fade_adapt = 0        # 0–100，控制分类重叠适用的前音长度范围
+soft_link = 0          # 0 原样，1 局部衰减，2 延长重叠，3 两者
+vc_intensity = 0       # 0–100，0 关闭，25 保守，50 严格，100 放宽
+color_match = 0        # 0–100，同元音衔接的频谱相似度
+
+# 表现
+ending = 0             # 0 普通，1 自然尾，2 较长尾，3 随休止长度
+strength = 0           # -100 到 100，偏轻到偏有力
+repeat = 0             # 0–100，降低同句最近四次使用过的主音的排名
+fill_missing = 1       # 1 启用九个合成拗音
+
+# 元音稳定性总开关。设成 0 可同时关闭下面三项。
+stability = 1
+pitch_motion = 1       # 源音内部的音高波动，上限 0.06 分
+spectrum_change = 1    # 源音内部的频谱变化，上限 0.06 分
+late_core = 1          # 稳定段开始晚于元音起点 55 ms，扣 0.55 分
+
+# 音高和时长
+pitch_distance = 1     # 每偏离目标 1 半音扣 1 分，CV 和 VC 共用
+pitch_excess = 1       # 偏差超过 2 半音的部分再按平方扣分
+stretch = 1            # 目标比可伸缩段更长，每翻倍扣 1.6 分
+duration_match = 1     # 无论压缩或拉长，每相差一倍扣 0.22 分
+
+# 同读音的上下文匹配
+previous_vowel = 1
+linked_vowel = 1
+vc_short = 1
+closure = 1
+same_source = 1

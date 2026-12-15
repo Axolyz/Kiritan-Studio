@@ -1,0 +1,90 @@
+"""Build in a staging folder, leaving an existing singer untouched."""
+
+import argparse, shutil, tempfile
+from pathlib import Path
+from audio import HERE
+import catalog, verify
+
+ROOT = HERE.parent
+
+
+def ask(label):
+    return (
+        Path(input(label + " > ").strip().strip('"').strip("'")).expanduser().resolve()
+    )
+
+
+def main():
+    if not __debug__:
+        raise RuntimeError("请关闭 Python -O 优化以启用完整校验")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--audio", type=Path)
+    parser.add_argument("--labels", type=Path)
+    parser.add_argument(
+        "--features",
+        type=Path,
+        help="Optional .npz, one [Hz, confidence, power] matrix per clip",
+    )
+    parser.add_argument("--out", type=Path, default=ROOT / "output")
+    args = parser.parse_args()
+    out = args.out.resolve()
+    if out.exists():
+        raise FileExistsError(f"{out} 已存在，请先将它移走，或指定新的 --out 目录")
+    audio = args.audio or ask("原始录音文件夹（包含 01.wav 至 50.wav）")
+    snapshot = (HERE / "frozen.py").exists()
+    if not snapshot:
+        labels = args.labels or ask("官方 mono_label 文件夹（包含 01.lab 至 50.lab）")
+    elif args.features or args.labels:
+        parser.error("固定索引版只接受 --audio 和 --out")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out.parent) as temp:
+        stage = Path(temp) / "output"
+        singer = stage / "Singers/Kiritan-CVVC"
+        singer.mkdir(parents=True)
+        if snapshot:
+            from frozen import frozen
+
+            frozen(singer, audio)
+        else:
+            from prepare import prepare
+            import bank, numpy as np
+
+            if args.features:
+                with np.load(args.features, allow_pickle=False) as cache:
+                    data = prepare(audio, labels, singer, cache)
+            else:
+                data = prepare(audio, labels, singer)
+            bank.build(singer, *data)
+        verify.verify(singer)
+        catalog.build(singer)
+        shutil.copytree(ROOT / "presets", singer / "presets")
+        shutil.copyfile(ROOT / "presets/Standard.txt", singer / "weights.txt")
+        for f in [
+            "builder/Takes.html",
+            "settings/Settings.txt",
+            "settings/Notices.txt",
+            "docs/Guide.md",
+            "LICENSE",
+        ]:
+            shutil.copy2(ROOT / f, singer)
+        shutil.copy2(ROOT / "Check.ustx", stage)
+        dll = ROOT / "src/bin/Release/net10.0/KiritanCVVC.dll"
+        if dll.exists():
+            (stage / "Plugins").mkdir()
+            shutil.copy2(dll, stage / "Plugins")
+        else:
+            print("未发现 DLL，仅生成歌手。请按开发文档编译音素器。")
+        for name in ("KiritanSettings.exe", "KiritanSettings-macOS"):
+            path = ROOT / "settings/bin" / name
+            if path.exists():
+                shutil.copy2(path, singer)
+                if name.endswith("macOS"):
+                    shutil.copy2(HERE / "Settings.command", singer)
+                    for f in [name, "Settings.command"]:
+                        (singer / f).chmod(0o755)
+        stage.rename(out)
+    print(f"完成 · {out}。请按 README 安装，含录音的生成目录仅供本机研究。")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,13 @@
+.DS_Store
+__pycache__/
+.venv/
+bin/
+obj/
+dist/
+output/
+*.wav
+*.npz
+*.lab
+*.zip
+*.exe
+*.dll

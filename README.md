@@ -16,7 +16,7 @@
 2. 两个平台共用上方的 `Kiritan-Studio-v0.2.0.zip`。GitHub 自动生成的 Source code 包没有导入程序。Windows 用 `Get-FileHash 文件名.zip`，macOS 用 `shasum -a 256 文件名.zip`，与 SHA256SUMS 核对后完整解压到可写目录。保留同目录的 `Studio.kit`。
 3. Windows x64 双击 **Import.exe**，macOS 双击 **Import.command**，选择直接含有 WAV 的目录。程序读取原音，生成并逐个核验 530 个 WAV，成功后生成 `output`。已有同名目录时会停止，请先备份移走。跨平台使用时在各台电脑分别导入。
 4. 退出 OpenUtau。按包内 [Install.txt](quick/Install.txt) 找到数据目录，将 `output/Singers/Kiritan-CVVC` 整个文件夹放进 `Singers`，把 `output/Plugins/KiritanCVVC.dll` 放进 `Plugins`。升级前将旧歌手与插件整体移出备份，保留 `weights.txt` 和个人预设。
-5. 重启并打开 `output/Check.ustx`，选择 **Kiritan-CVVC**、**KIRITAN CVVC** 和 **WORLDLINE-R**。两句「しまうの」中，第二句的「ま」指定了录音。若提示缺音，先确认歌手与 DLL 同版。卸载时移出歌手目录与插件即可。
+5. 重启 OpenUtau，打开 `output/Check.ustx`。在轨道上确认歌手为 **Kiritan-CVVC**，音素器为 **KIRITAN CVVC**，渲染器为 **WORLDLINE-R**。播放后应听到两句「しまうの」。第一句自动选音，第二句的「ま」指定了录音。若提示缺音，先确认歌手与 DLL 同版。卸载时移出歌手目录与插件即可。
 
 macOS 程序包含 Apple Silicon 和 Intel 两种架构，已本地签名，未经 Apple 公证。若脚本丢失执行权限，可在解压目录运行 `zsh Import.command`。Windows 已交叉编译，实机未验证。
 
